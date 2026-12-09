@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>DeskFlow — Socket.IO Test</title>
+  <style>
+    body { font-family: monospace; max-width: 800px; margin: 40px auto; padding: 0 20px; background: #0f0f0f; color: #d4d4d4; }
+    h1   { color: #4ec9b0; }
+    label { display: block; margin: 8px 0 2px; color: #9cdcfe; }
+    input, button { font: inherit; padding: 6px 10px; border-radius: 4px; border: 1px solid #444; background: #1e1e1e; color: #d4d4d4; }
+    input { width: 100%; box-sizing: border-box; }
+    button { background: #0e639c; border-color: #0e639c; color: #fff; cursor: pointer; margin: 4px 4px 0 0; }
+    button:hover { background: #1177bb; }
+    #log { margin-top: 20px; border: 1px solid #333; padding: 12px; height: 350px; overflow-y: auto; background: #1e1e1e; border-radius: 4px; }
+    .ev-in  { color: #4ec9b0; }
+    .ev-out { color: #ce9178; }
+    .ev-sys { color: #888; }
+    .ev-err { color: #f48771; }
+  </style>
+</head>
+<body>
+  <h1>DeskFlow Socket.IO Test</h1>
+
+  <label>Server URL</label>
+  <input id="url" value="http://localhost:3000" />
+
+  <label>JWT Access Token</label>
+  <input id="token" placeholder="Paste access token from /auth/login" />
+
+  <label>Ticket ID (for subscribe/unsubscribe)</label>
+  <input id="ticketId" placeholder="MongoDB ObjectId" />
+
+  <div style="margin-top:12px">
+    <button onclick="connect()">Connect</button>
+    <button onclick="disconnect()">Disconnect</button>
+    <button onclick="getPresence()">Get Presence</button>
+    <button onclick="subscribe()">Subscribe to Ticket</button>
+    <button onclick="unsubscribe()">Unsubscribe</button>
+    <button onclick="clearLog()">Clear</button>
+  </div>
+
+  <div id="log"></div>
+
+  <script src="https://cdn.socket.io/4.6.2/socket.io.min.js"></script>
+  <script>
+    let socket = null;
+
+    const log = (msg, cls = 'ev-sys') => {
+      const el = document.getElementById('log');
+      const line = document.createElement('div');
+      line.className = cls;
+      line.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+      el.appendChild(line);
+      el.scrollTop = el.scrollHeight;
+    };
+
+    const EVENTS = [
+      'ticket:created', 'ticket:updated', 'ticket:status_changed',
+      'ticket:assigned', 'comment:added', 'presence:update', 'presence:list',
+    ];
+
+    function connect() {
+      if (socket?.connected) { log('Already connected'); return; }
+      const url   = document.getElementById('url').value.trim();
+      const token = document.getElementById('token').value.trim();
+      if (!token) { log('Paste a JWT token first', 'ev-err'); return; }
+
+      socket = io(url, { auth: { token }, transports: ['websocket'] });
+
+      socket.on('connect',       () => log(`Connected — socket id: ${socket.id}`, 'ev-sys'));
+      socket.on('disconnect',    () => log('Disconnected', 'ev-sys'));
+      socket.on('connect_error', (e) => log(`Connection error: ${e.message}`, 'ev-err'));
+
+      EVENTS.forEach((ev) => {
+        socket.on(ev, (data) => log(`← ${ev}  ${JSON.stringify(data)}`, 'ev-in'));
+      });
+    }
+
+    function disconnect() {
+      socket?.disconnect();
+    }
+
+    function getPresence() {
+      if (!socket?.connected) { log('Not connected', 'ev-err'); return; }
+      log('→ presence:get', 'ev-out');
+      socket.emit('presence:get');
+    }
+
+    function subscribe() {
+      const id = document.getElementById('ticketId').value.trim();
+      if (!id) { log('Enter a ticket ID', 'ev-err'); return; }
+      if (!socket?.connected) { log('Not connected', 'ev-err'); return; }
+      log(`→ ticket:subscribe  ${id}`, 'ev-out');
+      socket.emit('ticket:subscribe', id);
+    }
+
+    function unsubscribe() {
+      const id = document.getElementById('ticketId').value.trim();
+      if (!id) { log('Enter a ticket ID', 'ev-err'); return; }
+      log(`→ ticket:unsubscribe  ${id}`, 'ev-out');
+      socket.emit('ticket:unsubscribe', id);
+    }
+
+    function clearLog() {
+      document.getElementById('log').innerHTML = '';
+    }
+  </script>
+</body>
+</html>
