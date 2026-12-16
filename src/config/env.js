@@ -48,4 +48,8 @@ module.exports = {
   cache: {
     ttl: parseInt(process.env.CACHE_TTL, 10) || 300,
   },
+
+  frontend: {
+    url: process.env.FRONTEND_URL || 'http://localhost:3001',
+  },
 };
