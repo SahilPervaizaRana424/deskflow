@@ -1,6 +1,10 @@
 const { getProducer } = require('../config/kafka');
 const logger = require('../utils/logger');
 const { v4: uuidv4 } = require('uuid');
+const { nodeEnv } = require('../config/env');
+
+// Skip Kafka entirely in test environments to avoid connection delays
+const SKIP_KAFKA = nodeEnv === 'test';
 
 // Topic constants — consumers subscribe to these same names
 const TOPICS = {
@@ -18,6 +22,7 @@ const TOPICS = {
   and swallowed — it must never break the HTTP response.
 */
 const publish = async (topic, payload) => {
+  if (SKIP_KAFKA) return; // No-op in test environments
   const producer = await getProducer();
   if (!producer) return; // Kafka offline — skip silently
 
