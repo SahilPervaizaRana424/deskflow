@@ -1,4 +1,5 @@
 const Ticket = require('../models/Ticket');
+const User = require('../models/User');
 const AppError = require('../utils/AppError');
 const { isValidTransition } = require('../utils/statusFlow');
 const cache = require('../services/cache.service');
@@ -25,12 +26,23 @@ const createTicket = async (data, user, tenant) => {
   return ticket;
 };
 
-const listTickets = async (filters, tenant) => {
+const listTickets = async (filters, user, tenant) => {
   const query = { tenantId: tenant._id };
 
-  if (filters.status)   query.status = filters.status;
-  if (filters.priority) query.priority = filters.priority;
+  // Customers see only tickets they created
+  if (user.role === 'customer') {
+    query.createdBy = user.id;
+  }
+
+  if (filters.status)     query.status = filters.status;
+  if (filters.priority)   query.priority = filters.priority;
   if (filters.assignedTo) query.assignedTo = filters.assignedTo;
+
+  // Case-insensitive text search across title and description
+  if (filters.search) {
+    const regex = new RegExp(filters.search, 'i');
+    query.$or = [{ title: regex }, { description: regex }];
+  }
 
   const page  = Math.max(parseInt(filters.page, 10) || 1, 1);
   const limit = Math.min(parseInt(filters.limit, 10) || 20, 100);
@@ -46,11 +58,26 @@ const listTickets = async (filters, tenant) => {
     Ticket.countDocuments(query),
   ]);
 
-  return { tickets, total, page, limit };
+  return {
+    tickets,
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+    },
+  };
 };
 
-const getTicketById = async (id, tenant) => {
-  const ticket = await Ticket.findOne({ _id: id, tenantId: tenant._id })
+const getTicketById = async (id, user, tenant) => {
+  const query = { _id: id, tenantId: tenant._id };
+
+  // Customers can only access their own tickets
+  if (user && user.role === 'customer') {
+    query.createdBy = user.id;
+  }
+
+  const ticket = await Ticket.findOne(query)
     .populate('createdBy', 'name email')
     .populate('assignedTo', 'name email');
 
@@ -59,18 +86,38 @@ const getTicketById = async (id, tenant) => {
 };
 
 const updateTicket = async (id, data, user, tenant) => {
-  const ticket = await getTicketById(id, tenant);
+  const ticket = await getTicketById(id, user, tenant);
 
-  // only owner, assigned agent, or admin can update
-  const isOwner   = ticket.createdBy._id.toString() === user.id;
-  const isAssigned = ticket.assignedTo?._id?.toString() === user.id;
-  const isPrivileged = ['admin', 'agent'].includes(user.role);
+  // Extract status separately — it goes through the state machine
+  const { status, ...otherData } = data;
 
-  if (!isOwner && !isAssigned && !isPrivileged) {
-    throw new AppError('Not authorized to update this ticket', 403);
+  // Customers may only update their own ticket's title/description/priority/tags
+  if (user.role === 'customer') {
+    const forbidden = ['status', 'assignedTo'];
+    for (const key of forbidden) {
+      if (data[key] !== undefined) {
+        throw new AppError('Customers cannot change ticket status or assignment', 403);
+      }
+    }
+    if (status !== undefined) {
+      throw new AppError('Customers cannot change ticket status', 403);
+    }
   }
 
-  Object.assign(ticket, data);
+  // If status is included in the update, validate the transition
+  if (status !== undefined) {
+    if (!isValidTransition(ticket.status, status)) {
+      throw new AppError(
+        `Cannot transition from '${ticket.status}' to '${status}'`,
+        409
+      );
+    }
+    otherData.status = status;
+    if (status === 'resolved') otherData.resolvedAt = new Date();
+    if (status === 'closed')   otherData.closedAt   = new Date();
+  }
+
+  Object.assign(ticket, otherData);
   const updated = await ticket.save();
   await Promise.all([
     bustTicketCache(tenant._id),
@@ -83,12 +130,18 @@ const updateTicket = async (id, data, user, tenant) => {
 };
 
 const changeStatus = async (id, newStatus, user, tenant) => {
-  const ticket = await getTicketById(id, tenant);
+  // Customers cannot change status
+  if (user.role === 'customer') {
+    throw new AppError('Customers cannot change ticket status', 403);
+  }
 
-  if (!isValidTransition(ticket.status, newStatus)) {
+  const ticket = await getTicketById(id, user, tenant);
+  const previousStatus = ticket.status;
+
+  if (!isValidTransition(previousStatus, newStatus)) {
     throw new AppError(
-      `Cannot transition from '${ticket.status}' to '${newStatus}'`,
-      422
+      `Cannot transition from '${previousStatus}' to '${newStatus}'`,
+      409
     );
   }
 
@@ -97,36 +150,52 @@ const changeStatus = async (id, newStatus, user, tenant) => {
   if (newStatus === 'closed')   ticket.closedAt   = new Date();
 
   const updated = await ticket.save();
+
   await Promise.all([
     bustTicketCache(tenant._id),
     publish(TOPICS.TICKET_STATUS_CHANGED, {
-      tenantId: tenant._id, ticketId: updated._id, actorId: user.id,
-      from: ticket.status, to: newStatus,
+      tenantId: tenant._id,
+      ticketId: updated._id,
+      actorId:  user.id,
+      from:     previousStatus,
+      to:       newStatus,
     }),
   ]);
+
   emitter.toTenant(tenant._id, 'ticket:status_changed', {
-    ticketId: updated._id, from: ticket.status, to: newStatus,
+    ticketId: updated._id,
+    from:     previousStatus,
+    to:       newStatus,
+    actorId:  user.id,
+    tenantId: tenant._id,
   });
+
   return updated;
 };
 
-const assignTicket = async (id, agentId, tenant) => {
-  const ticket = await getTicketById(id, tenant);
+const assignTicket = async (id, agentId, user, tenant) => {
+  // Validate that agentId belongs to this tenant (if provided)
+  if (agentId) {
+    const agent = await User.findOne({ _id: agentId, tenantId: tenant._id, role: { $in: ['admin', 'agent'] } });
+    if (!agent) throw new AppError('Agent not found in this tenant', 404);
+  }
+
+  const ticket = await getTicketById(id, user, tenant);
   ticket.assignedTo = agentId || null;
   const updated = await ticket.save();
   await Promise.all([
     bustTicketCache(tenant._id),
     publish(TOPICS.TICKET_ASSIGNED, {
-      tenantId: tenant._id, ticketId: updated._id, assignedTo: agentId || null,
+      tenantId: tenant._id, ticketId: updated._id, assignedTo: agentId || null, actorId: user.id,
     }),
   ]);
   emitter.toTenant(tenant._id, 'ticket:assigned', {
-    ticketId: updated._id, assignedTo: agentId || null,
+    ticketId: updated._id, assignedTo: agentId || null, actorId: user.id, tenantId: tenant._id,
   });
   return updated;
 };
 
-const deleteTicket = async (id, tenant) => {
+const deleteTicket = async (id, user, tenant) => {
   const ticket = await Ticket.findOneAndDelete({ _id: id, tenantId: tenant._id });
   if (!ticket) throw new AppError('Ticket not found', 404);
   await Promise.all([

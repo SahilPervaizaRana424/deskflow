@@ -13,6 +13,7 @@ const updateTicketSchema = Joi.object({
   description: Joi.string().trim().min(10),
   priority:    Joi.string().valid('low', 'medium', 'high', 'urgent'),
   tags:        Joi.array().items(Joi.string().trim()),
+  status:      Joi.string().valid(...STATUSES),
 }).min(1);
 
 const changeStatusSchema = Joi.object({
