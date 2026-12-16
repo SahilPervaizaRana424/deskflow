@@ -16,7 +16,10 @@ const listUsers = async (filters, tenant) => {
     User.countDocuments(query),
   ]);
 
-  return { users, total, page, limit };
+  return {
+    users,
+    pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
+  };
 };
 
 const getUserById = async (id, tenant) => {
@@ -26,8 +29,9 @@ const getUserById = async (id, tenant) => {
 };
 
 const updateUser = async (id, data, tenant) => {
-  // prevent password changes through this service
   delete data.password;
+  delete data.role;        // role changes must go through changeRole
+  delete data.tenantId;    // tenantId is immutable
 
   const user = await User.findOneAndUpdate(
     { _id: id, tenantId: tenant._id },
@@ -39,19 +43,70 @@ const updateUser = async (id, data, tenant) => {
   return user;
 };
 
-const changeRole = async (id, role, tenant) => {
-  return updateUser(id, { role }, tenant);
+const changeRole = async (id, role, requestingUserId, tenant) => {
+  // Prevent an admin from changing their own role
+  if (String(id) === String(requestingUserId)) {
+    throw new AppError('You cannot change your own role', 400);
+  }
+
+  // Prevent demoting the last active admin
+  if (role !== 'admin') {
+    const target = await User.findOne({ _id: id, tenantId: tenant._id });
+    if (!target) throw new AppError('User not found', 404);
+
+    if (target.role === 'admin') {
+      const adminCount = await User.countDocuments({ tenantId: tenant._id, role: 'admin', isActive: true });
+      if (adminCount <= 1) {
+        throw new AppError('Cannot demote the last active administrator', 400);
+      }
+    }
+  }
+
+  const user = await User.findOneAndUpdate(
+    { _id: id, tenantId: tenant._id },
+    { role },
+    { new: true, runValidators: true }
+  ).select('-password');
+
+  if (!user) throw new AppError('User not found', 404);
+  return user;
 };
 
 const deactivateUser = async (id, requestingUserId, tenant) => {
-  if (id === requestingUserId) {
+  if (String(id) === String(requestingUserId)) {
     throw new AppError('You cannot deactivate your own account', 400);
   }
-  return updateUser(id, { isActive: false }, tenant);
+
+  // Prevent deactivating the last active admin
+  const target = await User.findOne({ _id: id, tenantId: tenant._id });
+  if (!target) throw new AppError('User not found', 404);
+
+  if (target.role === 'admin') {
+    const adminCount = await User.countDocuments({ tenantId: tenant._id, role: 'admin', isActive: true });
+    if (adminCount <= 1) {
+      throw new AppError('Cannot deactivate the last active administrator', 400);
+    }
+  }
+
+  const user = await User.findOneAndUpdate(
+    { _id: id, tenantId: tenant._id },
+    { isActive: false },
+    { new: true }
+  ).select('-password');
+
+  if (!user) throw new AppError('User not found', 404);
+  return user;
 };
 
 const activateUser = async (id, tenant) => {
-  return updateUser(id, { isActive: true }, tenant);
+  const user = await User.findOneAndUpdate(
+    { _id: id, tenantId: tenant._id },
+    { isActive: true },
+    { new: true }
+  ).select('-password');
+
+  if (!user) throw new AppError('User not found', 404);
+  return user;
 };
 
 module.exports = {

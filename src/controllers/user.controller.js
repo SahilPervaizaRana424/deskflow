@@ -23,7 +23,7 @@ const updateUser = async (req, res, next) => {
 
 const changeRole = async (req, res, next) => {
   try {
-    const user = await userService.changeRole(req.params.id, req.body.role, req.tenant);
+    const user = await userService.changeRole(req.params.id, req.body.role, req.user.id, req.tenant);
     res.json({ status: 'success', data: { user } });
   } catch (err) { next(err); }
 };
