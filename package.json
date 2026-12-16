@@ -9,8 +9,18 @@
     "seed": "node scripts/seed.js",
     "consumer:audit": "node consumers/audit.consumer.js",
     "consumer:notification": "node consumers/notification.consumer.js",
-    "seed": "node scripts/seed.js",
-    "test:tenant": "node scripts/tenantTest.js"
+    "test:tenant": "node scripts/tenantTest.js",
+    "test": "jest --forceExit --detectOpenHandles",
+    "test:coverage": "jest --coverage --forceExit --detectOpenHandles"
+  },
+  "jest": {
+    "testEnvironment": "node",
+    "testMatch": [
+      "**/tests/**/*.test.js"
+    ],
+    "setupFilesAfterFramework": [],
+    "testTimeout": 30000,
+    "forceExit": true
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
@@ -32,6 +42,9 @@
     "winston-daily-rotate-file": "^4.7.1"
   },
   "devDependencies": {
-    "nodemon": "^3.0.2"
+    "jest": "^30.5.2",
+    "mongodb-memory-server": "^12.0.0",
+    "nodemon": "^3.0.2",
+    "supertest": "^7.3.2"
   }
 }
