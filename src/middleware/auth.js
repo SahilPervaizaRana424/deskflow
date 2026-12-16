@@ -13,10 +13,17 @@ const authenticate = (req, res, next) => {
   try {
     const decoded = jwt.verify(token, jwtConfig.accessSecret);
     req.user = {
-      id: decoded.sub,
-      tenantId: decoded.tenantId,
-      role: decoded.role,
+      id:       String(decoded.sub),
+      tenantId: String(decoded.tenantId),
+      role:     decoded.role,
     };
+
+    // Verify the token's tenant matches the resolved tenant context (when present).
+    // This prevents a user from using a valid token for Tenant A while targeting Tenant B.
+    if (req.tenant && req.user.tenantId !== String(req.tenant._id)) {
+      return next(new AppError('Token does not match the requested tenant', 403));
+    }
+
     next();
   } catch (err) {
     if (err.name === 'TokenExpiredError') {
