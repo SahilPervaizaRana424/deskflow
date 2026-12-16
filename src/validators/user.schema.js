@@ -5,7 +5,7 @@ const updateUserSchema = Joi.object({
 }).min(1);
 
 const changeRoleSchema = Joi.object({
-  role: Joi.string().valid('admin', 'agent', 'user').required(),
+  role: Joi.string().valid('admin', 'agent', 'customer').required(),
 });
 
 module.exports = { updateUserSchema, changeRoleSchema };

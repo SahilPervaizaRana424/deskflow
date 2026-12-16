@@ -24,9 +24,9 @@ const TENANTS = [
 ];
 
 const USERS_TEMPLATE = [
-  { name: 'Admin User',  email: 'admin@{slug}.com',  role: 'admin',  password: 'Password1!' },
-  { name: 'Agent Alice', email: 'agent@{slug}.com',  role: 'agent',  password: 'Password1!' },
-  { name: 'John User',   email: 'user@{slug}.com',   role: 'user',   password: 'Password1!' },
+  { name: 'Admin User',     email: 'admin@{slug}.com',    role: 'admin',    password: 'Password1!' },
+  { name: 'Agent Alice',    email: 'agent@{slug}.com',    role: 'agent',    password: 'Password1!' },
+  { name: 'Customer John',  email: 'customer@{slug}.com', role: 'customer', password: 'Password1!' },
 ];
 
 const TICKETS_TEMPLATE = [
@@ -75,9 +75,9 @@ const seed = async () => {
       })
     );
     const users = await User.insertMany(userDocs);
-    const admin = users.find((u) => u.role === 'admin');
-    const agent = users.find((u) => u.role === 'agent');
-    const user  = users.find((u) => u.role === 'user');
+    const admin    = users.find((u) => u.role === 'admin');
+    const agent    = users.find((u) => u.role === 'agent');
+    const user     = users.find((u) => u.role === 'customer');
     console.log(`  [${tenant.slug}] created users: ${users.map((u) => u.email).join(', ')}`);
 
     // ── tickets ──────────────────────────────────────────────────────────────
@@ -130,7 +130,7 @@ const seed = async () => {
   for (const t of TENANTS) {
     console.log(`\n  Tenant: ${t.slug}  (X-Tenant-Slug: ${t.slug})`);
     for (const u of USERS_TEMPLATE) {
-      console.log(`    ${u.role.padEnd(6)}  ${fill(u.email, t.slug)}`);
+      console.log(`    ${u.role.padEnd(10)}  ${fill(u.email, t.slug)}`);
     }
   }
 
