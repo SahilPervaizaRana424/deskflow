@@ -5,12 +5,12 @@ const { publish, TOPICS } = require('./event.service');
 const emitter = require('../sockets/emitter');
 
 const addComment = async ({ body, isInternal = false }, ticketId, user, tenant) => {
-  // ensure ticket exists in this tenant
-  await getTicketById(ticketId, tenant);
+  // Verifies ticket exists in this tenant AND enforces customer ownership
+  await getTicketById(ticketId, user, tenant);
 
-  // only agents/admins can post internal notes
+  // Only agents/admins can post internal notes
   if (isInternal && !['admin', 'agent'].includes(user.role)) {
-    throw new AppError('Only agents can post internal notes', 403);
+    throw new AppError('Only agents and admins can post internal notes', 403);
   }
 
   const comment = await Comment.create({
@@ -26,10 +26,13 @@ const addComment = async ({ body, isInternal = false }, ticketId, user, tenant) 
     actorId: user.id, isInternal,
   });
 
-  // only push public comments to the tenant room — internal notes stay server-side
+  // Only broadcast public comments to the tenant room — keep internal notes server-side
   if (!isInternal) {
     emitter.toTenant(tenant._id, 'comment:added', {
-      ticketId, commentId: comment._id, actorId: user.id,
+      ticketId,
+      commentId: comment._id,
+      actorId:   user.id,
+      tenantId:  String(tenant._id),
     });
   }
 
@@ -37,12 +40,13 @@ const addComment = async ({ body, isInternal = false }, ticketId, user, tenant) 
 };
 
 const listComments = async (ticketId, user, tenant) => {
-  await getTicketById(ticketId, tenant);
+  // Enforces ticket ownership for customers
+  await getTicketById(ticketId, user, tenant);
 
   const filter = { ticketId, tenantId: tenant._id };
 
-  // regular users cannot see internal notes
-  if (user.role === 'user') {
+  // Customers cannot see internal notes
+  if (user.role === 'customer') {
     filter.isInternal = false;
   }
 
