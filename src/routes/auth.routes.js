@@ -1,19 +1,36 @@
 const router = require('express').Router();
-const { register, login, refresh, logout, logoutAll, me } = require('../controllers/auth.controller');
+const {
+  registerCompany,
+  register,
+  login,
+  refresh,
+  logout,
+  logoutAll,
+  me,
+} = require('../controllers/auth.controller');
 const tenantContext = require('../middleware/tenantContext');
-const authenticate = require('../middleware/auth');
+const authenticate  = require('../middleware/auth');
+const authorize     = require('../middleware/rbac');
 const loginRateLimit = require('../middleware/loginRateLimit');
 const validate = require('../middleware/validate');
-const { registerSchema, loginSchema, refreshSchema } = require('../validators/auth.schema');
+const {
+  registerCompanySchema,
+  registerSchema,
+  loginSchema,
+  refreshSchema,
+} = require('../validators/auth.schema');
 
-// All auth routes need a tenant context
-router.use(tenantContext);
+// Company registration — no existing tenant required (creates one)
+router.post('/register', validate(registerCompanySchema), registerCompany);
 
-router.post('/register', validate(registerSchema), register);
-router.post('/login', loginRateLimit, validate(loginSchema), login);
-router.post('/refresh', validate(refreshSchema), refresh);
-router.post('/logout', validate(refreshSchema), logout);
+// All routes below need a tenant context resolved from X-Tenant-Slug / subdomain
+router.post('/login',    tenantContext, loginRateLimit, validate(loginSchema), login);
+router.post('/refresh',  validate(refreshSchema), refresh);
+router.post('/logout',   validate(refreshSchema), logout);
 router.post('/logout-all', authenticate, logoutAll);
-router.get('/me', authenticate, me);
+router.get('/me', tenantContext, authenticate, me);
+
+// Admin-protected: add agents / customers to an existing tenant
+router.post('/users', tenantContext, authenticate, authorize('admin'), validate(registerSchema), register);
 
 module.exports = router;

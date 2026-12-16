@@ -1,5 +1,16 @@
 const authService = require('../services/auth.service');
 
+// POST /api/v1/auth/register  — creates a new company (tenant) and its first admin
+const registerCompany = async (req, res, next) => {
+  try {
+    const { tenant, user } = await authService.registerCompany(req.body);
+    res.status(201).json({ status: 'success', data: { tenant, user } });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// POST /api/v1/auth/users  — adds a user to an existing tenant (admin-protected)
 const register = async (req, res, next) => {
   try {
     const user = await authService.register(req.body, req.tenant);
@@ -20,8 +31,8 @@ const login = async (req, res, next) => {
 
 const refresh = async (req, res, next) => {
   try {
-    const { accessToken } = await authService.refresh(req.body.refreshToken);
-    res.json({ status: 'success', data: { accessToken } });
+    const { accessToken, refreshToken } = await authService.refresh(req.body.refreshToken);
+    res.json({ status: 'success', data: { accessToken, refreshToken } });
   } catch (err) {
     next(err);
   }
@@ -45,8 +56,13 @@ const logoutAll = async (req, res, next) => {
   }
 };
 
-const me = (req, res) => {
-  res.json({ status: 'success', data: { user: req.user } });
+const me = async (req, res, next) => {
+  try {
+    const user = await authService.getMe(req.user.id, req.user.tenantId);
+    res.json({ status: 'success', data: { user } });
+  } catch (err) {
+    next(err);
+  }
 };
 
-module.exports = { register, login, refresh, logout, logoutAll, me };
+module.exports = { registerCompany, register, login, refresh, logout, logoutAll, me };
