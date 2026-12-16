@@ -21,3 +21,12 @@ export const changeRoleSchema = z.object({
 });
 
 export type ChangeRoleFormValues = z.infer<typeof changeRoleSchema>;
+
+export const addUserSchema = z.object({
+  name: z.string().min(2, 'Name must be at least 2 characters').max(80),
+  email: z.string().email('Invalid email address'),
+  password: z.string().min(8, 'Password must be at least 8 characters').max(128),
+  role: z.enum(['agent', 'customer']),
+});
+
+export type AddUserFormValues = z.infer<typeof addUserSchema>;

@@ -51,6 +51,25 @@ export function useTicket(id: string) {
   });
 }
 
+export function useAssignTicket() {
+  const qc = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, agentId }: { id: string; agentId: string | null }) =>
+      browserFetch<{ ticket: Ticket }>(`/api/v1/tickets/${id}/assign`, {
+        method: 'PATCH',
+        body: { agentId },
+      }).then((r) => {
+        if (!r.ok) throw Object.assign(new Error(r.message), { status: r.status });
+        return r.data.ticket;
+      }),
+    onSuccess: (_data, { id }) => {
+      qc.invalidateQueries({ queryKey: queryKeys.tickets.detail(id) });
+      qc.invalidateQueries({ queryKey: queryKeys.tickets.all });
+    },
+  });
+}
+
 export function useChangeTicketStatus() {
   const qc = useQueryClient();
 

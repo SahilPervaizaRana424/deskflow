@@ -1,12 +1,11 @@
 'use client';
 
-import { useTransition } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { createTicketSchema, type CreateTicketFormValues } from '@/schemas/ticket';
-import { createTicketAction } from '@/lib/actions/ticket-actions';
+import { browserFetch } from '@/lib/api/browser-client';
 import { queryKeys } from '@/lib/query-keys';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -20,7 +19,6 @@ interface TicketFormProps {
 
 export function TicketForm({ onSuccess, onCancel }: TicketFormProps) {
   const qc = useQueryClient();
-  const [isPending, startTransition] = useTransition();
 
   const {
     register,
@@ -32,31 +30,30 @@ export function TicketForm({ onSuccess, onCancel }: TicketFormProps) {
     defaultValues: { priority: 'medium' },
   });
 
-  const busy = isSubmitting || isPending;
+  const onSubmit = async (values: CreateTicketFormValues) => {
+    const tags = values.tags
+      ? values.tags.split(',').map((t) => t.trim()).filter(Boolean)
+      : [];
 
-  const onSubmit = (values: CreateTicketFormValues) => {
-    startTransition(async () => {
-      const tags = values.tags
-        ? values.tags.split(',').map((t) => t.trim()).filter(Boolean)
-        : [];
-
-      const result = await createTicketAction({
+    const result = await browserFetch('tickets', {
+      method: 'POST',
+      body: {
         title: values.title,
         description: values.description,
         priority: values.priority,
         tags,
-      });
-
-      if (!result.ok) {
-        toast.error(result.message);
-        return;
-      }
-
-      toast.success('Ticket created successfully');
-      qc.invalidateQueries({ queryKey: queryKeys.tickets.all });
-      reset();
-      onSuccess?.();
+      },
     });
+
+    if (!result.ok) {
+      toast.error(result.message);
+      return;
+    }
+
+    toast.success('Ticket created successfully');
+    qc.invalidateQueries({ queryKey: queryKeys.tickets.all });
+    reset();
+    onSuccess?.();
   };
 
   return (
@@ -97,11 +94,11 @@ export function TicketForm({ onSuccess, onCancel }: TicketFormProps) {
 
       <div className="flex justify-end gap-3 pt-2">
         {onCancel && (
-          <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>
+          <Button type="button" variant="outline" onClick={onCancel} disabled={isSubmitting}>
             Cancel
           </Button>
         )}
-        <Button type="submit" loading={busy}>
+        <Button type="submit" loading={isSubmitting}>
           Create Ticket
         </Button>
       </div>

@@ -138,11 +138,13 @@ git clone <repo>
 cd deskflow
 npm install
 
-# 2. Configure environment
+# 2. Configure backend environment
+cd backend
 cp .env.example .env
 # Edit .env — set MONGO_URI, JWT secrets, FRONTEND_URL
 
 # 3. Start infrastructure (optional — app degrades gracefully)
+cd ..
 docker compose up -d
 
 # 4. Seed database with test data

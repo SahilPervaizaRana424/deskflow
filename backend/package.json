@@ -1,5 +1,5 @@
 {
-  "name": "deskflow",
+  "name": "@deskflow/backend",
   "version": "1.0.0",
   "description": "Multi-tenant helpdesk backend system",
   "main": "src/server.js",

@@ -2,13 +2,14 @@
 
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { ChevronLeft, ChevronRight, AlertCircle, Users } from 'lucide-react';
+import { ChevronLeft, ChevronRight, AlertCircle, Users, UserPlus } from 'lucide-react';
 import { useUsers, useChangeRole } from '@/hooks/use-users';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/select';
 import { Dialog } from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
 import { SkeletonRow } from '@/components/ui/skeleton';
+import { AddUserForm } from '@/components/admin/add-user-form';
 import { formatDate } from '@/lib/utils/format';
 import type { User, UserRole } from '@/types';
 
@@ -58,6 +59,7 @@ function RoleConfirmDialog({
 export function UsersClient({ currentUserId }: { currentUserId: string }) {
   const [page, setPage] = useState(1);
   const [pending, setPending] = useState<{ user: User; role: UserRole } | null>(null);
+  const [addUserOpen, setAddUserOpen] = useState(false);
 
   const { data, isLoading, isError } = useUsers({ page });
   const changeRole = useChangeRole();
@@ -81,6 +83,28 @@ export function UsersClient({ currentUserId }: { currentUserId: string }) {
 
   return (
     <>
+      {/* Add User button */}
+      <div className="flex justify-end mb-4">
+        <Button onClick={() => setAddUserOpen(true)}>
+          <UserPlus className="h-4 w-4 mr-2" />
+          Add User
+        </Button>
+      </div>
+
+      {addUserOpen && (
+        <Dialog
+          open
+          onClose={() => setAddUserOpen(false)}
+          title="Add User to Workspace"
+          description="Create a new account for a team member or customer."
+        >
+          <AddUserForm
+            onSuccess={() => setAddUserOpen(false)}
+            onCancel={() => setAddUserOpen(false)}
+          />
+        </Dialog>
+      )}
+
       {isError && (
         <div className="mb-4 flex items-center gap-3 rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-950/30 p-4 text-sm text-red-700 dark:text-red-400">
           <AlertCircle className="h-4 w-4 shrink-0" />

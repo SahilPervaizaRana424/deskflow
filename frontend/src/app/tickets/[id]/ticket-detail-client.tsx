@@ -9,6 +9,7 @@ import { TicketStatusBadge } from '@/components/tickets/ticket-status-badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatDate, formatRelative } from '@/lib/utils/format';
 import { useSocketTicket } from '@/lib/socket/use-socket-ticket';
+import { AssignAgent } from '@/components/tickets/assign-agent';
 import type { User } from '@/types';
 
 interface TicketDetailClientProps {
@@ -99,9 +100,18 @@ export function TicketDetailClient({ ticketId, user, accessToken }: TicketDetail
               <dd className="text-slate-900 dark:text-slate-100">{ticket.createdBy.name}</dd>
             </div>
             <div>
-              <dt className="text-slate-500 dark:text-slate-400">Assigned to</dt>
-              <dd className="text-slate-900 dark:text-slate-100">
-                {ticket.assignedTo?.name ?? <span className="text-slate-400">Unassigned</span>}
+              <dt className="text-slate-500 dark:text-slate-400 mb-1">Assigned to</dt>
+              <dd>
+                {isAgentOrAdmin ? (
+                  <AssignAgent
+                    ticketId={ticketId}
+                    assignedToId={ticket.assignedTo?._id}
+                  />
+                ) : (
+                  <span className="text-slate-900 dark:text-slate-100">
+                    {ticket.assignedTo?.name ?? <span className="text-slate-400">Unassigned</span>}
+                  </span>
+                )}
               </dd>
             </div>
             <div>
