@@ -2,6 +2,8 @@
 
 DeskFlow is organized as a monorepo with separate backend and frontend workspaces.
 
+**Live app:** https://deskflow-lovat.vercel.app
+
 ## Structure
 
 ```text
